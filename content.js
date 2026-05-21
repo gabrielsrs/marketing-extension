@@ -1,13 +1,14 @@
 window.addEventListener('message', (event) => {
   if (event.source !== window) return;
-  if (event.data.type === 'X_GRAPHQL_RESPONSE') {
+  if (event.data.type === 'API_RESPONSE_CAPTURED') {
     chrome.runtime.sendMessage({
       action: 'GRAPHQL_CAPTURED',
-      endpoint: event.data.endpoint,
+      platform: event.data.platform,
+      endpoint: event.data.endpoint || null,
       url: event.data.url,
       payload: event.data.payload,
       timestamp: new Date().toISOString(),
-      pageUrl: window.location.href
+      pageUrl: window.location.href,
     });
   }
 });

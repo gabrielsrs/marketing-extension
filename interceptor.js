@@ -1,64 +1,70 @@
-const GRAPHQL_PATH = '/i/api/graphql/';
+const API_INDICATORS = ['/api/', '/graphql/', '/voyager/'];
 
-function extractEndpointName(url) {
-  const idx = url.indexOf(GRAPHQL_PATH);
-  if (idx === -1) return null;
-  const after = url.substring(idx + GRAPHQL_PATH.length);
-  const parts = after.split('/');
-  if (parts.length < 2) return null;
-  const endpointWithParams = parts[1];
-  return endpointWithParams.split('?')[0];
-}
+const PLATFORM_HOSTNAMES = {
+  'x.com': 'x',
+  'twitter.com': 'x',
+  'instagram.com': 'instagram',
+  'linkedin.com': 'linkedin',
+};
 
-const originalFetch = window.fetch;
+const ORIGINAL_FETCH = window.fetch;
 window.fetch = function(...args) {
   const [resource] = args;
   const url = typeof resource === 'string' ? resource : resource?.url || '';
-  const endpoint = extractEndpointName(url);
+  const hostname = extractHostname(url);
+  const platform = hostname ? PLATFORM_HOSTNAMES[hostname] : null;
 
-  if (endpoint) {
-    return originalFetch.apply(this, args).then(async (response) => {
+  if (platform && API_INDICATORS.some(ind => url.includes(ind))) {
+    return ORIGINAL_FETCH.apply(this, args).then(async (response) => {
       try {
         const clone = response.clone();
-        const data = await clone.json();
+        const payload = await clone.json();
         window.postMessage({
-          type: 'X_GRAPHQL_RESPONSE',
-          endpoint,
+          type: 'API_RESPONSE_CAPTURED',
+          platform,
           url,
-          payload: data
+          payload,
         }, '*');
       } catch (e) {}
       return response;
     });
   }
 
-  return originalFetch.apply(this, args);
+  return ORIGINAL_FETCH.apply(this, args);
 };
 
-const originalXHROpen = XMLHttpRequest.prototype.open;
-const originalXHRSend = XMLHttpRequest.prototype.send;
+const ORIGINAL_XHR_OPEN = XMLHttpRequest.prototype.open;
+const ORIGINAL_XHR_SEND = XMLHttpRequest.prototype.send;
 
 XMLHttpRequest.prototype.open = function(method, url, ...rest) {
-  this._url = url;
-  this._endpoint = extractEndpointName(url);
-  return originalXHROpen.call(this, method, url, ...rest);
+  const strUrl = typeof url === 'string' ? url : (url || '');
+  const hostname = extractHostname(strUrl);
+  this._capture = hostname && PLATFORM_HOSTNAMES[hostname] && API_INDICATORS.some(ind => strUrl.includes(ind));
+  this._platform = this._capture ? PLATFORM_HOSTNAMES[hostname] : null;
+  this._url = strUrl;
+  return ORIGINAL_XHR_OPEN.call(this, method, url, ...rest);
 };
 
 XMLHttpRequest.prototype.send = function(...args) {
-  if (this._endpoint) {
-    const endpoint = this._endpoint;
+  if (this._capture) {
+    const platform = this._platform;
     const url = this._url;
     this.addEventListener('load', function() {
       try {
-        const data = JSON.parse(this.responseText);
+        const payload = JSON.parse(this.responseText);
         window.postMessage({
-          type: 'X_GRAPHQL_RESPONSE',
-          endpoint,
+          type: 'API_RESPONSE_CAPTURED',
+          platform,
           url,
-          payload: data
+          payload,
         }, '*');
       } catch (e) {}
     });
   }
-  return originalXHRSend.apply(this, args);
+  return ORIGINAL_XHR_SEND.apply(this, args);
 };
+
+function extractHostname(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); }
+  catch { return null; }
+}

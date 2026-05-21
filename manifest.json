@@ -1,27 +1,40 @@
 {
   "manifest_version": 3,
   "name": "He4rt Analytics",
-  "version": "1.0.0",
-  "description": "Track community engagement on X/Twitter for He4rt Developers",
+  "version": "1.1.0",
+  "description": "Track community engagement across social networks",
   "permissions": [
     "storage"
   ],
   "host_permissions": [
     "https://x.com/*",
-    "https://twitter.com/*"
+    "https://twitter.com/*",
+    "https://www.instagram.com/*",
+    "https://www.linkedin.com/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "content_scripts": [
     {
-      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://www.instagram.com/*",
+        "https://www.linkedin.com/*"
+      ],
       "js": ["interceptor.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://www.instagram.com/*",
+        "https://www.linkedin.com/*"
+      ],
       "js": ["content.js"],
       "run_at": "document_start",
       "world": "ISOLATED"

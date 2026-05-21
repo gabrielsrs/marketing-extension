@@ -10,49 +10,69 @@
   <div class="container">
     <div class="header">
       <h1>He4rt Analytics</h1>
-      <div class="handle-row">
-        <span class="at-sign">@</span>
-        <input type="text" id="handleInput" placeholder="He4rtDevs" spellcheck="false">
-        <button id="setHandleBtn" class="btn btn-sm">Track</button>
-      </div>
     </div>
 
     <div class="tabs">
-      <button class="tab active" data-tab="tweets">Tweets</button>
-      <button class="tab" data-tab="endpoints">Raw</button>
+      <button class="tab active" data-platform="x">X</button>
+      <button class="tab" data-platform="instagram">Instagram</button>
+      <button class="tab" data-platform="linkedin">LinkedIn</button>
+      <button class="tab" data-platform="all">All</button>
+      <button class="tab" data-platform="settings">&#9881;</button>
     </div>
 
-    <div id="tab-tweets" class="tab-content">
+    <div id="tab-platform" class="tab-content platform-content">
       <div class="toolbar">
         <div class="stats-col">
-          <span id="tweetCount" class="stats-label">0 tweets</span>
-          <span id="replyCount" class="stats-sub">0 community replies</span>
+          <span id="platformContentCount" class="stats-label">0 items</span>
+          <span id="platformEngagementCount" class="stats-sub">0 engagements</span>
         </div>
         <div class="actions">
           <button id="exportBtn" class="btn btn-sm btn-export" disabled>Export JSON</button>
-          <button id="clearBtn" class="btn btn-sm btn-danger" disabled>Clear</button>
+          <button id="clearPlatformBtn" class="btn btn-sm btn-danger" disabled>Clear</button>
         </div>
       </div>
 
-      <div id="emptyTweets" class="empty-state">
-        <p>No tweets captured yet.</p>
-        <p class="hint">Set a handle above, then visit that profile on X and scroll. Tweets are captured automatically from the UserTweets API.</p>
+      <div id="emptyPlatform" class="empty-state">
+        <p>No data captured for this platform yet.</p>
+        <p class="hint">Set a handle in Settings, then visit the profile on that platform and scroll.</p>
       </div>
 
-      <div id="tweetList" class="tweet-list hidden"></div>
+      <div id="platformContentList" class="content-list hidden"></div>
     </div>
 
-    <div id="tab-endpoints" class="tab-content hidden">
+    <div id="tab-all" class="tab-content hidden">
       <div class="toolbar">
-        <span id="endpointCount" class="stats-label">0 endpoints</span>
+        <div class="stats-col">
+          <span id="allContentCount" class="stats-label">0 items total</span>
+          <span id="allEngagerCount" class="stats-sub">0 unique engagers</span>
+        </div>
         <div class="actions">
-          <button id="copyAllBtn" class="btn btn-sm btn-payload" disabled>Copy All</button>
+          <button id="exportAllBtn" class="btn btn-sm btn-export">Export JSON</button>
         </div>
       </div>
-      <div id="emptyEndpoints" class="empty-state">
-        <p>No requests captured.</p>
+      <div id="allByPlatform" class="all-by-platform"></div>
+    </div>
+
+    <div id="tab-settings" class="tab-content hidden">
+      <div class="settings-form">
+        <div class="handle-row settings-handle">
+          <span class="platform-label">X</span>
+          <span class="at-sign">@</span>
+          <input type="text" id="handleX" placeholder="He4rtDevs">
+        </div>
+        <div class="handle-row settings-handle">
+          <span class="platform-label">Instagram</span>
+          <span class="at-sign">@</span>
+          <input type="text" id="handleInstagram" placeholder="he4rtdevelopers">
+        </div>
+        <div class="handle-row settings-handle">
+          <span class="platform-label">LinkedIn</span>
+          <span class="at-sign">@</span>
+          <input type="text" id="handleLinkedin" placeholder="he4rtdevelopers">
+        </div>
+        <button id="saveHandlesBtn" class="btn btn-save">Save Handles</button>
+        <button id="clearAllBtn" class="btn btn-danger">Clear All Data</button>
       </div>
-      <div id="endpointList" class="endpoint-list hidden"></div>
     </div>
   </div>
 

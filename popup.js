@@ -1,102 +1,182 @@
-const handleInput = document.getElementById('handleInput');
-const setHandleBtn = document.getElementById('setHandleBtn');
-const tweetCountEl = document.getElementById('tweetCount');
-const replyCountEl = document.getElementById('replyCount');
-const exportBtn = document.getElementById('exportBtn');
-const clearBtn = document.getElementById('clearBtn');
-const emptyTweets = document.getElementById('emptyTweets');
-const tweetList = document.getElementById('tweetList');
-const endpointCountEl = document.getElementById('endpointCount');
-const copyAllBtn = document.getElementById('copyAllBtn');
-const emptyEndpoints = document.getElementById('emptyEndpoints');
-const endpointList = document.getElementById('endpointList');
+const PLATFORMS = ['x', 'instagram', 'linkedin'];
+const PLATFORM_LABELS = { x: 'Twitter/X', instagram: 'Instagram', linkedin: 'LinkedIn' };
+const PLATFORM_HOSTS = { x: ['x.com', 'twitter.com'], instagram: ['instagram.com'], linkedin: ['linkedin.com'] };
 
 document.addEventListener('DOMContentLoaded', () => {
-  chrome.runtime.sendMessage({ action: 'GET_HANDLE' }, (r) => {
-    if (r?.handle) handleInput.value = r.handle;
-  });
-  loadTweets();
-  loadEndpoints();
+  setupTabs();
+  setupSettingsTab();
+  setupPlatformTab();
+  setupAllTab();
 
-  document.querySelectorAll('.tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
-      document.getElementById('tab-' + tab.dataset.tab).classList.remove('hidden');
-    });
-  });
-
-  setHandleBtn.addEventListener('click', setHandle);
-  handleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') setHandle(); });
-  exportBtn.addEventListener('click', handleExport);
-  clearBtn.addEventListener('click', handleClear);
-  copyAllBtn.addEventListener('click', handleCopyAll);
+  loadHandles();
+  autoSelectTab();
 });
 
-function setHandle() {
-  const handle = handleInput.value.trim().replace(/^@/, '');
-  if (!handle) return;
-  handleInput.value = handle;
-  chrome.runtime.sendMessage({ action: 'SET_HANDLE', handle }, () => {
-    loadTweets();
+function setupTabs() {
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => switchTab(tab.dataset.platform));
   });
 }
 
-function loadTweets() {
-  chrome.runtime.sendMessage({ action: 'GET_TWEETS' }, (r) => {
-    if (!r) return;
-    renderTweets(r.tweets || [], r.replyCount || 0);
+function switchTab(platform) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.platform === platform));
+
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+
+  if (PLATFORMS.includes(platform)) {
+    const tab = document.getElementById('tab-platform');
+    tab.classList.remove('hidden');
+    tab.dataset.currentPlatform = platform;
+    renderPlatformTab(platform);
+  } else if (platform === 'all') {
+    document.getElementById('tab-all').classList.remove('hidden');
+    renderAllTab();
+  } else if (platform === 'settings') {
+    document.getElementById('tab-settings').classList.remove('hidden');
+  }
+}
+
+function autoSelectTab() {
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    if (!tabs[0]?.url) {
+      switchTab('all');
+      return;
+    }
+    const url = tabs[0].url;
+    for (const platform of PLATFORMS) {
+      if (PLATFORM_HOSTS[platform].some(h => url.includes(h))) {
+        switchTab(platform);
+        return;
+      }
+    }
+    switchTab('all');
   });
 }
 
-function renderTweets(tweets, replyCount) {
-  tweetCountEl.textContent = `${tweets.length} tweet${tweets.length !== 1 ? 's' : ''}`;
-  replyCountEl.textContent = `${replyCount} community replies`;
-  const hasData = tweets.length > 0;
-  exportBtn.disabled = !hasData;
-  clearBtn.disabled = !hasData;
+function loadHandles() {
+  chrome.runtime.sendMessage({ action: 'GET_HANDLES' }, (r) => {
+    if (!r?.handles) return;
+    for (const platform of PLATFORMS) {
+      const el = document.getElementById(`handle${capitalize(platform)}`);
+      if (el && r.handles[platform]) el.value = r.handles[platform];
+    }
+  });
+}
 
-  if (!hasData) {
-    emptyTweets.classList.remove('hidden');
-    tweetList.classList.add('hidden');
-    return;
+function setupSettingsTab() {
+  document.getElementById('saveHandlesBtn').addEventListener('click', saveHandles);
+  document.getElementById('clearAllBtn').addEventListener('click', clearAll);
+
+  for (const platform of PLATFORMS) {
+    const el = document.getElementById(`handle${capitalize(platform)}`);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveHandles(); });
+  }
+}
+
+function saveHandles() {
+  const handles = {};
+  for (const platform of PLATFORMS) {
+    const el = document.getElementById(`handle${capitalize(platform)}`);
+    handles[platform] = el.value.trim().replace(/^@/, '');
   }
 
-  emptyTweets.classList.add('hidden');
-  tweetList.classList.remove('hidden');
-  tweetList.innerHTML = '';
+  chrome.runtime.sendMessage({ action: 'GET_HANDLES' }, (r) => {
+    const old = r?.handles || {};
+    const changed = PLATFORMS.filter(p => old[p] !== handles[p]);
 
-  for (const t of tweets) {
-    const card = document.createElement('div');
-    card.className = 'tweet-card';
+    if (changed.length > 0) {
+      if (!confirm(`Changing handle${changed.length > 1 ? 's' : ''} for: ${changed.join(', ')}. Data for those platform${changed.length > 1 ? 's' : ''} will be cleared. Export first if needed. Continue?`)) return;
+    }
 
-    const typeClass = `tweet-type-${t.type}`;
-    const date = t.created_at ? formatDate(t.created_at) : '';
-    const text = t.type === 'retweet' ? `RT: ${t.retweeted_tweet?.text || t.text}` : t.text;
-    const m = t.metrics;
-
-    card.innerHTML = `
-      <div class="tweet-top">
-        <span class="tweet-type ${typeClass}">${t.type}</span>
-        <span class="tweet-date">${date}</span>
-      </div>
-      <div class="tweet-text">${escapeHtml(text)}</div>
-      <div class="tweet-metrics">
-        <span><strong${m.favorite_count > 10 ? ' class="metric-highlight"' : ''}>${fmt(m.favorite_count)}</strong> likes</span>
-        <span><strong>${fmt(m.retweet_count)}</strong> RTs</span>
-        <span><strong>${fmt(m.reply_count)}</strong> replies</span>
-        <span><strong>${fmt(m.view_count)}</strong> views</span>
-      </div>
-    `;
-
-    card.addEventListener('click', () => {
-      const author = t.author.screen_name;
-      chrome.tabs.create({ url: `https://x.com/${author}/status/${t.tweet_id}` });
+    chrome.runtime.sendMessage({ action: 'SET_HANDLES', handles }, () => {
+      if (PLATFORMS.includes(document.getElementById('tab-platform').dataset.currentPlatform)) {
+        renderPlatformTab(document.getElementById('tab-platform').dataset.currentPlatform);
+      }
     });
+  });
+}
 
-    tweetList.appendChild(card);
-  }
+function setupPlatformTab() {
+  document.getElementById('exportBtn').addEventListener('click', handleExport);
+  document.getElementById('clearPlatformBtn').addEventListener('click', () => {
+    const platform = document.getElementById('tab-platform').dataset.currentPlatform;
+    if (!confirm(`Clear all data for ${PLATFORM_LABELS[platform] || platform}?`)) return;
+    chrome.runtime.sendMessage({ action: 'CLEAR_PLATAFORM', platform }, () => {
+      renderPlatformTab(platform);
+    });
+  });
+}
+
+function renderPlatformTab(platform) {
+  chrome.runtime.sendMessage({ action: 'GET_PLATFORM_DATA', platform }, (data) => {
+    const items = data?.contentItems || [];
+    const engageCount = data?.engagementCount || 0;
+
+    document.getElementById('platformContentCount').textContent = `${items.length} item${items.length !== 1 ? 's' : ''}`;
+    document.getElementById('platformEngagementCount').textContent = `${engageCount} engagements`;
+    document.getElementById('exportBtn').disabled = items.length === 0;
+    document.getElementById('clearPlatformBtn').disabled = items.length === 0;
+
+    const empty = document.getElementById('emptyPlatform');
+    const list = document.getElementById('platformContentList');
+    if (items.length === 0) {
+      empty.classList.remove('hidden');
+      list.classList.add('hidden');
+      return;
+    }
+
+    empty.classList.add('hidden');
+    list.classList.remove('hidden');
+    list.innerHTML = items.map(item => renderItemCard(platform, item)).join('');
+  });
+}
+
+function renderItemCard(platform, item) {
+  const text = item.text || item.caption || '(no text)';
+  const date = item.created_at || item.taken_at || '';
+  const likes = item.metrics?.favorite_count || item.metrics?.like_count || 0;
+  return `
+    <div class="item-card item-${platform}">
+      <div class="item-top">
+        <span class="platform-badge badge-${platform}">${PLATFORM_LABELS[platform] || platform}</span>
+        <span class="item-date">${formatDate(date)}</span>
+      </div>
+      <div class="item-text">${escapeHtml(text)}</div>
+      <div class="item-metrics">
+        <span><strong>${fmt(likes)}</strong> likes</span>
+      </div>
+    </div>
+  `;
+}
+
+function setupAllTab() {
+  document.getElementById('exportAllBtn').addEventListener('click', handleExport);
+}
+
+function renderAllTab() {
+  chrome.runtime.sendMessage({ action: 'GET_EXPORT' }, (data) => {
+    if (!data) return;
+    const summary = data.unified?.summary;
+
+    document.getElementById('allContentCount').textContent = `${summary?.all?.total_content || 0} items total`;
+    document.getElementById('allEngagerCount').textContent = `${summary?.all?.unique_engagers || 0} unique engagers`;
+
+    const container = document.getElementById('allByPlatform');
+    const platformSummary = summary?.by_platform || {};
+    const platformNames = Object.keys(platformSummary);
+
+    if (platformNames.length === 0) {
+      container.innerHTML = '<div class="empty-state"><p>No data yet across any platform.</p></div>';
+      return;
+    }
+
+    container.innerHTML = platformNames.map(p => `
+      <div class="platform-summary">
+        <span class="platform-badge badge-${p}">${PLATFORM_LABELS[p] || p}</span>
+        <span class="platform-stat">${platformSummary[p].content || 0} items</span>
+      </div>
+    `).join('');
+  });
 }
 
 function handleExport() {
@@ -106,84 +186,24 @@ function handleExport() {
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const handle = data.tracked_account?.screen_name || 'export';
+    const handle = data.meta?.handles?.x || 'export';
     a.href = url;
-    a.download = `x-${handle}-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `analytics-${handle}-${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
   });
 }
 
-function handleClear() {
+function clearAll() {
+  if (!confirm('Clear all data from all platforms? Handles will be preserved.')) return;
   chrome.runtime.sendMessage({ action: 'CLEAR_ALL' }, () => {
-    loadTweets();
-    loadEndpoints();
+    if (document.getElementById('tab-platform').dataset.currentPlatform) {
+      renderPlatformTab(document.getElementById('tab-platform').dataset.currentPlatform);
+    }
   });
 }
 
-function loadEndpoints() {
-  chrome.runtime.sendMessage({ action: 'GET_ENDPOINTS' }, (r) => {
-    if (!r) return;
-    renderEndpoints(r.endpoints || {});
-  });
-}
-
-function renderEndpoints(endpoints) {
-  const names = Object.keys(endpoints);
-  endpointCountEl.textContent = `${names.length} endpoint${names.length !== 1 ? 's' : ''}`;
-  copyAllBtn.disabled = names.length === 0;
-
-  if (!names.length) {
-    emptyEndpoints.classList.remove('hidden');
-    endpointList.classList.add('hidden');
-    return;
-  }
-
-  emptyEndpoints.classList.add('hidden');
-  endpointList.classList.remove('hidden');
-  endpointList.innerHTML = '';
-
-  for (const name of names.sort((a, b) => endpoints[b].count - endpoints[a].count)) {
-    const ep = endpoints[name];
-    const card = document.createElement('div');
-    card.className = 'endpoint-card';
-    card.innerHTML = `
-      <div class="endpoint-info">
-        <div class="endpoint-name">${escapeHtml(name)}</div>
-        <div class="endpoint-meta">${ep.lastSeen ? new Date(ep.lastSeen).toLocaleTimeString() : ''}</div>
-      </div>
-      <span class="endpoint-count">${ep.count}</span>
-      <button class="endpoint-copy" data-ep="${escapeHtml(name)}">Copy</button>
-    `;
-    card.querySelector('.endpoint-copy').addEventListener('click', (e) => {
-      e.stopPropagation();
-      copyEndpoint(name, e.target);
-    });
-    endpointList.appendChild(card);
-  }
-}
-
-function copyEndpoint(name, btn) {
-  chrome.runtime.sendMessage({ action: 'GET_ENDPOINT_PAYLOADS', endpoint: name }, (r) => {
-    if (!r?.payloads?.length) return;
-    navigator.clipboard.writeText(JSON.stringify(r.payloads, null, 2)).then(() => {
-      const orig = btn.textContent;
-      btn.textContent = 'OK!';
-      setTimeout(() => { btn.textContent = orig; }, 1200);
-    });
-  });
-}
-
-function handleCopyAll() {
-  chrome.runtime.sendMessage({ action: 'GET_ALL_RAW' }, (r) => {
-    if (!r?.endpoints) return;
-    navigator.clipboard.writeText(JSON.stringify(r.endpoints, null, 2)).then(() => {
-      const orig = copyAllBtn.textContent;
-      copyAllBtn.textContent = 'OK!';
-      setTimeout(() => { copyAllBtn.textContent = orig; }, 1200);
-    });
-  });
-}
+function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
 function formatDate(str) {
   try {
