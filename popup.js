@@ -133,13 +133,13 @@ function renderPlatformTab(platform) {
 
 function renderItemCard(platform, item) {
   const text = item.text || item.caption || '(no text)';
-  const date = item.created_at || item.taken_at || '';
+  const date = item.created_at || item.taken_at || item.timestamp_text || '';
   const likes = item.metrics?.favorite_count || item.metrics?.like_count || 0;
   return `
     <div class="item-card item-${platform}">
       <div class="item-top">
         <span class="platform-badge badge-${platform}">${PLATFORM_LABELS[platform] || platform}</span>
-        <span class="item-date">${formatDate(date)}</span>
+        <span class="item-date">${formatDate(date, platform)}</span>
       </div>
       <div class="item-text">${escapeHtml(text)}</div>
       <div class="item-metrics">
@@ -205,7 +205,13 @@ function clearAll() {
 
 function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
-function formatDate(str) {
+function formatDate(str, platform) {
+  if (platform === 'linkedin') {
+    const strList = str.split(" ");
+    const markerIndex = strList.findLastIndex(marker => marker === "•");
+    return strList.slice(0, markerIndex).toString().replaceAll(",", " ");
+  }
+
   try {
     const d = new Date(str);
     const day = d.getDate().toString().padStart(2, '0');

@@ -39,6 +39,7 @@ function getPlatformStore(platformName) {
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  console.log('[Background] GRAPHQL_CAPTURED received:', request.platform, request.url?.substring(0, 80));
   if (request.action === 'GRAPHQL_CAPTURED') {
     try {
       const hostname = new URL(request.url).hostname.replace(/^www\./, '');
