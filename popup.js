@@ -131,6 +131,15 @@ function renderPlatformTab(platform) {
   });
 }
 
+function countComments(c) {
+  if (!c || !c.length) return 0;
+  let total = c.length;
+  for (const item of c) {
+    total += countComments(item.replies);
+  }
+  return total;
+}
+
 function renderItemCard(platform, item) {
   const text = item.text || item.caption || '(no text)';
   const date = item.created_at || item.taken_at || item.timestamp_text || '';
@@ -143,7 +152,13 @@ function renderItemCard(platform, item) {
       </div>
       <div class="item-text">${escapeHtml(text)}</div>
       <div class="item-metrics">
-        <span><strong>${fmt(likes)}</strong> likes</span>
+        ${platform === 'linkedin' ? `
+          <span title="Captured: ${item.engagers?.reactions?.length || 0} of ${item.metrics?.like_count || 0} total"><strong>${item.engagers?.reactions?.length || 0}/${item.metrics?.like_count || 0}</strong> reactions</span>
+          <span title="Captured: ${item.engagers?.reposts?.length || 0} of ${item.metrics?.share_count || 0} total"><strong>${item.engagers?.reposts?.length || 0}/${item.metrics?.share_count || 0}</strong> reposts</span>
+          <span title="Captured: ${countComments(item.engagers?.comments) || 0} of ${item.metrics?.comment_count || 0} total"><strong>${countComments(item.engagers?.comments) || 0}/${item.metrics?.comment_count || 0}</strong> comments</span>
+        ` : `
+          <span><strong>${fmt(likes)}</strong> likes</span>
+        `}
       </div>
     </div>
   `;
